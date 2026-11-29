@@ -14,7 +14,6 @@ import { Dialog } from "../shell/Dialog";
 import { toast } from "../shell/toast";
 import { gradeDoMes, somaDias } from "./grade";
 import { apagarPlanejamento, aprovarArte, aprovarItens, descartarItem, mudarHorario, mudarMarcaItem, novoItem, pedirMudanca, planejarPeriodo, refazerComIA, replanejar, salvarItem, voltarParaSugestao } from "./actions";
-import { HeroFx } from "@/modules/shell/HeroFx";
 
 import { Seletor } from "../shell/Seletor";
 const TZ = "America/Sao_Paulo";
@@ -69,55 +68,87 @@ export function Calendario({ conta, contas, marcas, mes, itens, avulsos, planos,
   });
   const planoDoDia = (d: string) => planos.find((p) => p.inicio <= d && d <= p.fim);
 
-  const titulo = new Date(`${mes}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+  const titulo = new Date(`${mes}-15T12:00:00Z`).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
+  const ano = mes.slice(0, 4);
+  // resumo do mês na lateral: quantos posts em cada status e os próximos da fila
+  const doMes = [...porDia.entries()].filter(([d]) => d.startsWith(mes)).flatMap(([, l]) => l);
+  const contagem = Object.keys(STATUS).map((k) => [k, doMes.filter(({ i, p }) => (i?.status ?? (p?.status === "PUBLICANDO" ? "AGENDADO" : p?.status)) === k).length] as const);
+  const agora = new Date().toISOString();
+  const proximos = [...porDia.values()].flat().filter((t) => t.hora >= agora).slice(0, 4);
 
   return (
-    <div className="cal-pagina">
-      <div className="page-head">
-        <HeroFx />
-        <div>
-          <div className="eyebrow" data-enter>@{conta.username} · Instagram</div>
-          <h1 className="page-title" data-enter>Conteúdos programados</h1>
-        </div>
-        <div className="cluster" data-enter>
-          {contas.length > 1 && contas.map((c) => <Link key={c.id} href={`/conteudos?conta=${c.id}&mes=${mes}`} className="chip" data-active={c.id === conta.id}>@{c.username}</Link>)}
-          <Link href={`/instagram?conta=${conta.id}`} className="btn btn-ghost btn-sm"><ChevronLeft aria-hidden /> Perfil</Link>
-          {planos.length > 0 && <button className="btn btn-secondary btn-sm" onClick={() => setVerPlanos(true)}><CalendarRange aria-hidden /> Planejamentos ({planos.length})</button>}
-          {podeEditar && <button className="btn btn-primary btn-sm" onClick={() => setPlanejar(true)}><Sparkles aria-hidden /> Planejar período</button>}
-        </div>
-      </div>
+    <>
+    <section className="pp-console cal-console" data-enter>
+      <aside className="pp-console-lado">
+        <header className="pp-console-cab">
+          <span className="pp-console-trilha"><img src="/domus-logo.png" alt="" width={22} height={22} /> / Conteúdos / @{conta.username}</span>
+          <h2 className="cal-titulo">{titulo}<i>.</i><small>{ano}</small></h2>
+          <div className="cal-navega">
+            <button type="button" onClick={() => navegar(-1)} aria-label="Mês anterior"><ChevronLeft aria-hidden /></button>
+            <button type="button" className="cal-hoje" disabled={mes === hoje.slice(0, 7)} onClick={() => router.push(`/conteudos?conta=${conta.id}`)}>Hoje</button>
+            <button type="button" onClick={() => navegar(1)} aria-label="Próximo mês"><ChevronRight aria-hidden /></button>
+          </div>
+        </header>
 
-      {planos.filter((p) => p.status !== "PRONTO" || p.erro).map((p) => (
-        <div key={p.id} className="cal-aviso" data-status={p.status}>
-          {p.status === "GERANDO" ? <Loader2 className="animate-spin" size={16} aria-hidden /> : <AlertTriangle size={16} aria-hidden />}
-          <span style={{ flex: 1 }}>
-            <b>{fmtPeriodo(p)}</b>{p.marca ? ` · ${p.marca}` : ""} ·{" "}
-            {p.status === "GERANDO" ? "a IA está planejando os posts (olhando a marca, o site e os seus melhores posts)…" : p.erro}
-          </span>
-          {podeEditar && p.status !== "GERANDO" && <button className="btn btn-ghost btn-xs" disabled={pend} onClick={() => acao(() => replanejar(p.id), "Planejando de novo")}><RefreshCw aria-hidden /> Tentar de novo</button>}
-        </div>
-      ))}
+        <div className="pp-console-corpo">
+          {contas.length > 1 && <div className="cluster">{contas.map((c) => <Link key={c.id} href={`/conteudos?conta=${c.id}&mes=${mes}`} className="chip" data-active={c.id === conta.id}>@{c.username}</Link>)}</div>}
 
-      {podeEditar && sugeridos.length > 0 && (
-        <div className="cal-aviso" data-status="SUGERIDO">
-          <Wand2 size={16} aria-hidden />
-          <span style={{ flex: 1 }}><b>{sugeridos.length} sugestão(ões)</b> esperando você. Clique num post para ajustar; aprovado, a arte é gerada e vai para o seu WhatsApp, e com o seu “sim” ele publica sozinho.</span>
-          {prontos.length > 0 && <button className="btn btn-primary btn-xs" disabled={pend} onClick={() => start(async () => {
-            const r = await aprovarItens(prontos.map((i) => i.id));
-            if (!r.ok) toast.err(r.error); else toast.ok(`${r.data.aprovados} post(s) aprovado(s)${r.data.motivo ? ` · ficou de fora ${r.data.motivo}` : ""}`);
-            router.refresh();
-          })}><CheckCheck aria-hidden /> Aprovar {prontos.length} pronto(s)</button>}
-        </div>
-      )}
+          {planos.filter((p) => p.status !== "PRONTO" || p.erro).map((p) => (
+            <div key={p.id} className="cal-aviso" data-status={p.status}>
+              {p.status === "GERANDO" ? <Loader2 className="animate-spin" size={16} aria-hidden /> : <AlertTriangle size={16} aria-hidden />}
+              <span style={{ flex: 1 }}>
+                <b>{fmtPeriodo(p)}</b>{p.marca ? ` · ${p.marca}` : ""} ·{" "}
+                {p.status === "GERANDO" ? "a IA está planejando os posts (olhando a marca, o site e os seus melhores posts)…" : p.erro}
+              </span>
+              {podeEditar && p.status !== "GERANDO" && <button className="btn btn-ghost btn-xs" disabled={pend} onClick={() => acao(() => replanejar(p.id), "Planejando de novo")}><RefreshCw aria-hidden /> Tentar de novo</button>}
+            </div>
+          ))}
 
-      <div className="panel cal" data-enter>
-        <div className="cal-topo">
-          <button className="btn btn-ghost btn-xs" onClick={() => navegar(-1)} aria-label="Mês anterior"><ChevronLeft aria-hidden /></button>
-          <b className="cal-mes">{titulo}</b>
-          <button className="btn btn-ghost btn-xs" onClick={() => navegar(1)} aria-label="Próximo mês"><ChevronRight aria-hidden /></button>
-          <span style={{ flex: 1 }} />
-          <span className="cal-legenda">{Object.entries(STATUS).map(([k, v]) => <span key={k} data-status={k}><i />{v}</span>)}</span>
+          {podeEditar && sugeridos.length > 0 && (
+            <div className="cal-aviso" data-status="SUGERIDO">
+              <Wand2 size={16} aria-hidden />
+              <span style={{ flex: 1 }}><b>{sugeridos.length} {sugeridos.length === 1 ? "sugestão esperando" : "sugestões esperando"} você.</b> Clique no post para ajustar; aprovado, a arte vai para o seu WhatsApp e, com o seu “sim”, ele publica sozinho.</span>
+              {prontos.length > 0 && <button className="btn btn-primary btn-xs" disabled={pend} onClick={() => start(async () => {
+                const r = await aprovarItens(prontos.map((i) => i.id));
+                if (!r.ok) toast.err(r.error); else toast.ok(`${r.data.aprovados} post(s) aprovado(s)${r.data.motivo ? ` · ficou de fora ${r.data.motivo}` : ""}`);
+                router.refresh();
+              })}><CheckCheck aria-hidden /> Aprovar {prontos.length} pronto(s)</button>}
+            </div>
+          )}
+
+          <div className="pp-passo">
+            <h3 className="pp-passo-tit">Este mês <small>{doMes.length} post(s)</small></h3>
+            <ul className="cal-resumo">
+              {contagem.map(([k, n]) => <li key={k} data-status={k} data-zero={n === 0 || undefined}><i />{STATUS[k]}<b className="tabular">{n}</b></li>)}
+            </ul>
+          </div>
+
+          <div className="pp-passo">
+            <h3 className="pp-passo-tit">Próximos</h3>
+            {proximos.length ? (
+              <ul className="cal-proximos">
+                {proximos.map(({ i, p, hora }) => {
+                  const st = i?.status ?? (p?.status === "PUBLICANDO" ? "AGENDADO" : p!.status);
+                  const Icone = i ? ICONE[i.formato] : ICONE_POST[p!.tipo];
+                  const quando = new Date(hora).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+                  const corpo = <><span className="cal-proximo-ico"><Icone aria-hidden /></span><span className="pp-passo-txt"><b className="pp-trunc">{i ? i.tema : p!.tipo === "STORY" ? "Story" : p!.legenda.split(/\n/)[0] || FORMATOS_CAL[p!.tipo]}</b><small>{quando} · {STATUS[st] ?? "Publicando"}</small></span></>;
+                  return <li key={i?.id ?? p!.id} data-status={st}>{i ? <button type="button" onClick={() => setAberto(i.id)}>{corpo}</button> : <Link href={`/instagram/publicar/${p!.id}`}>{corpo}</Link>}</li>;
+                })}
+              </ul>
+            ) : <p className="caption subtle">Nada na fila. {podeEditar ? "Planeje um período e a IA sugere os posts." : ""}</p>}
+          </div>
         </div>
+
+        <div className="pp-console-pe">
+          {podeEditar && <button type="button" className="pp-cta cal-cta" onClick={() => setPlanejar(true)}><Sparkles aria-hidden /> Planejar período</button>}
+          <div className="cluster">
+            <Link href={`/instagram?conta=${conta.id}`} className="btn btn-ghost btn-sm"><ChevronLeft aria-hidden /> Perfil</Link>
+            {planos.length > 0 && <button className="btn btn-secondary btn-sm" onClick={() => setVerPlanos(true)}><CalendarRange aria-hidden /> Planejamentos ({planos.length})</button>}
+          </div>
+        </div>
+      </aside>
+
+      <div className="cal cal-quadro">
         <div className="cal-grade">
           {SEMANA.map((d) => <div key={d} className="cal-sem">{d}</div>)}
           {dias.map((d) => {
@@ -158,6 +189,7 @@ export function Calendario({ conta, contas, marcas, mes, itens, avulsos, planos,
           })}
         </div>
       </div>
+    </section>
 
       <Dialog open={verPlanos && planos.length > 0} onClose={() => setVerPlanos(false)} title="Planejamentos" largo>
           <table className="data">
@@ -182,7 +214,7 @@ export function Calendario({ conta, contas, marcas, mes, itens, avulsos, planos,
       <Dialog open={!!item} onClose={() => setAberto(null)} title={item ? `${FORMATOS_CAL[item.formato]} · ${new Date(item.data_hora).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}` : ""} largo>
         {item && <Editor key={`${item.id}-${item.updated_at}`} item={item} marcas={marcas} podeEditar={podeEditar} onFechar={() => setAberto(null)} />}
       </Dialog>
-    </div>
+    </>
   );
 }
 
