@@ -1,10 +1,10 @@
 "use client";
 
 import { gsap } from "gsap";
-import { ArrowUp, Check, Loader2, MousePointerClick, Square, X } from "lucide-react";
+import { ArrowUp, Check, Loader2, MousePointerClick, Sparkles, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatAction, ChatMsg, ChatState } from "@/lib/ai";
@@ -99,51 +99,71 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
 
   const semConta = provedores.claude + provedores.codex === 0;
 
-  return (
-    <div className="ia-col">
-      {!st ? <Vazio onPick={setTxt} /> : (
-        <div className="term" ref={lista} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <header className="ia-cab" data-enter>
-            <span className="ia-cab-marca" data-busy={!!rodando} aria-hidden />
-            <div style={{ minWidth: 0 }}>
-              <h1 className="ia-titulo">{st.conversation.title}</h1>
-              <div className="ia-cab-sub">{rodando ? "Respondendo…" : `${st.messages.length} mensagens`}</div>
-            </div>
-          </header>
-          {st.messages.map((m) => <Mensagem key={m.id} m={m} acoes={st.actions.filter((a) => a.message_id === m.id)} podeEditar={podeEditar} onDecidiu={() => router.refresh()} />)}
-          {rodando && !st.messages.some((m) => m.status === "STREAMING") && (
-            <div className="term-msg term-sys ia-fila" style={{ gap: 10 }}><span className="spinner-dots"><i /><i /><i /></span> Na fila do worker…</div>
-          )}
-          <div ref={fim} style={{ height: 8 }} />
-        </div>
-      )}
+  const ultimaUser = st?.messages.findLast((m) => m.role === "user");
+  const espera = ultimaUser ? Math.max(0, Math.round((Date.now() - new Date(ultimaUser.created_at).getTime()) / 1000)) : 0;
 
-      <div className="ia-base">
-        {semConta && <p className="small" style={{ color: "rgb(var(--c-warning))", marginBottom: 8 }}>Nenhuma conta de IA conectada ainda. <Link href="/settings#ia" style={{ textDecoration: "underline" }}>Conectar ou importar em Configurações → Contas de IA</Link></p>}
-        <div className="composer">
-          <textarea
-            value={txt} onChange={(e) => setTxt(e.target.value)} disabled={!podeEditar}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
-            placeholder={podeEditar ? "Pergunte sobre as campanhas…  (Enter envia · Shift+Enter quebra linha)" : "Seu papel é somente leitura"}
-            rows={Math.min(8, Math.max(2, txt.split("\n").length))} aria-label="Mensagem para a IA"
-          />
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px 8px 12px" }}>
-            <div className="cluster" style={{ gap: 4 }} role="radiogroup" aria-label="Modelo">
-              {PROVIDERS.map((p) => (
-                <button key={p.v} role="radio" aria-checked={prov === p.v} className="chip" data-active={prov === p.v} onClick={() => setProv(p.v)} style={{ height: 26, fontSize: 11.5 }}
-                  title={p.v === "auto" ? "Usa a próxima conta disponível (Claude ou Codex) e troca sozinho no limite" : `${p.v === "claude" ? provedores.claude : provedores.codex} conta(s) ativa(s)`}>
-                  {p.l}
-                </button>
-              ))}
-            </div>
-            <span style={{ flex: 1 }} />
-            {rodando ? (
-              <button className="ia-enviar" data-stop onClick={cancelar} title="Parar a resposta" aria-label="Parar"><Square aria-hidden fill="currentColor" /></button>
-            ) : (
-              <button className="ia-enviar" onClick={enviar} disabled={!txt.trim() || enviando || !podeEditar} aria-label="Enviar">
-                {enviando ? <Loader2 className="animate-spin" aria-hidden /> : <ArrowUp aria-hidden />}
-              </button>
+  return (
+    <div className="chx">
+      {st && (
+        <header className="chx-topo">
+          <div className="chx-topo-in">
+            <span className="chx-marca" data-busy={!!rodando} aria-hidden />
+            <h1 className="chx-tit" title={st.conversation.title}>{st.conversation.title}</h1>
+            <span className="chx-estado" data-on={!!rodando}>{rodando ? "Respondendo" : "Pronta"}</span>
+            <span className="chx-topo-n">{st.messages.length} mensagens</span>
+          </div>
+        </header>
+      )}
+      <div className="chx-col">
+        {!st ? <Vazio onPick={setTxt} /> : (
+          <div className="term chx-lista" ref={lista}>
+            {st.messages.map((m, i) => {
+              const dia = rotuloDia(m.created_at);
+              const novoDia = i === 0 || rotuloDia(st.messages[i - 1]!.created_at) !== dia;
+              return (
+                <Fragment key={m.id}>
+                  {novoDia && <div className="chx-dia" suppressHydrationWarning><span>{dia}</span></div>}
+                  <Mensagem m={m} acoes={st.actions.filter((a) => a.message_id === m.id)} podeEditar={podeEditar} onDecidiu={() => router.refresh()} />
+                </Fragment>
+              );
+            })}
+            {rodando && !st.messages.some((m) => m.status === "STREAMING") && (
+              <div className="chx-pensando" suppressHydrationWarning><Sparkles aria-hidden /> Na fila do worker… <span>({espera}s)</span></div>
             )}
+            <div ref={fim} style={{ height: 8 }} />
+          </div>
+        )}
+
+        <div className="chx-base">
+          {semConta && <p className="small" style={{ color: "rgb(var(--c-warning))", marginBottom: 8 }}>Nenhuma conta de IA conectada ainda. <Link href="/settings#ia" style={{ textDecoration: "underline" }}>Conectar ou importar em Configurações → Contas de IA</Link></p>}
+          <div className="chx-comp" data-busy={!!rodando}>
+            <div className="chx-comp-topo">
+              <div className="chx-seg" role="radiogroup" aria-label="Modelo">
+                {PROVIDERS.map((p) => (
+                  <button key={p.v} role="radio" aria-checked={prov === p.v} data-active={prov === p.v} onClick={() => setProv(p.v)}
+                    title={p.v === "auto" ? "Usa a próxima conta disponível (Claude ou Codex) e troca sozinho no limite" : `${p.v === "claude" ? provedores.claude : provedores.codex} conta(s) ativa(s)`}>
+                    {p.v === "auto" && <Sparkles aria-hidden />}{p.l}
+                  </button>
+                ))}
+              </div>
+              <span className="chx-dica">Enter envia · Shift+Enter quebra linha</span>
+            </div>
+            <textarea
+              value={txt} onChange={(e) => setTxt(e.target.value)} disabled={!podeEditar}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
+              placeholder={podeEditar ? "Pergunte sobre as campanhas…" : "Seu papel é somente leitura"}
+              rows={Math.min(8, Math.max(2, txt.split("\n").length))} aria-label="Mensagem para a IA"
+            />
+            <div className="chx-comp-pe">
+              <span className="chx-dica">Mudanças só são aplicadas depois que você aprovar</span>
+              {rodando ? (
+                <button className="chx-btn" data-stop onClick={cancelar} title="Parar a resposta"><Square aria-hidden fill="currentColor" /> Parar</button>
+              ) : (
+                <button className="chx-btn" onClick={enviar} disabled={!txt.trim() || enviando || !podeEditar}>
+                  {enviando ? <Loader2 className="animate-spin" aria-hidden /> : <ArrowUp aria-hidden />} Enviar
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -151,11 +171,24 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
   );
 }
 
+const hora = (d: string) => new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+function rotuloDia(d: string) {
+  const dt = new Date(d), hoje = new Date();
+  const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+  if (dt.toDateString() === hoje.toDateString()) return "Hoje";
+  if (dt.toDateString() === ontem.toDateString()) return "Ontem";
+  return dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: dt.getFullYear() === hoje.getFullYear() ? undefined : "numeric" });
+}
+
 export const Mensagem = memo(MensagemBase, (a, b) => a.m.content === b.m.content && a.m.status === b.m.status && a.podeEditar === b.podeEditar && a.nota === b.nota
   && a.acoes.length === b.acoes.length && a.acoes.every((x, i) => x.status === b.acoes[i]!.status && x.error === b.acoes[i]!.error));
 
 function MensagemBase({ m, acoes, podeEditar, onDecidiu, semMeta, nota }: { m: ChatMsg; acoes: ChatAction[]; podeEditar: boolean; onDecidiu: () => void; semMeta?: boolean; nota?: string }) {
-  if (m.role === "user") return <div className="term-msg" data-msg={m.id}><div className="term-user">{m.content}</div></div>;
+  if (m.role === "user") return (
+    <div className="term-msg" data-msg={m.id}>
+      <div className="term-user">{!semMeta && <div className="chx-quem"><b>Você</b><time suppressHydrationWarning>{hora(m.created_at)}</time></div>}{m.content}</div>
+    </div>
+  );
   if (m.role === "system") return <div className="term-msg term-sys" data-msg={m.id}>{m.content}</div>;
   const meta = m.meta as { account?: string; model?: string; outputTokens?: number; costUsd?: number | null; durationMs?: number; error?: string; switches?: string[] };
   const corpo = semBlocos(m.content);
@@ -164,6 +197,7 @@ function MensagemBase({ m, acoes, podeEditar, onDecidiu, semMeta, nota }: { m: C
       {meta.switches?.map((s, i) => <div key={i} className="term-sys" style={{ marginBottom: 8 }}>{s}. Continuando em outra conta…</div>)}
       <div className={`term-ai ${m.status === "ERROR" ? "err" : ""}`}>
         <div style={{ minWidth: 0, flex: 1 }}>
+          {!semMeta && <div className="chx-quem"><b>{m.provider === "codex" ? "Codex" : m.provider === "claude" ? "Claude" : "IA"}</b><time suppressHydrationWarning>{hora(m.created_at)}</time></div>}
           {corpo ? (
             <div className="md">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{corpo}</ReactMarkdown>
