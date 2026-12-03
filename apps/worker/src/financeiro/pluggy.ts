@@ -35,6 +35,13 @@ export interface PluggyItem {
 export const item = (id: string) => get<PluggyItem>(`/items/${id}`);
 export const contas = async (itemId: string) => (await get<{ results: PluggyConta[] }>(`/accounts?itemId=${itemId}`)).results;
 
+/** Faturas fechadas do cartão (a do ciclo em aberto só aparece depois que o banco fecha). A mais recente = maior vencimento. */
+export async function ultimaFatura(accountId: string): Promise<{ total: number; vence: string } | null> {
+  const r = await get<{ results: { dueDate: string; totalAmount: number }[] }>(`/bills?accountId=${accountId}&pageSize=100`);
+  const f = r.results.sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
+  return f ? { total: f.totalAmount, vence: f.dueDate.slice(0, 10) } : null;
+}
+
 /** Pagina por cursor: usa o `next` da resposta (pageSize não é aceito; o filtro é dateFrom). */
 export async function transacoes(accountId: string, desde?: string): Promise<PluggyTransacao[]> {
   const p = new URLSearchParams({ accountId });

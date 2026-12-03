@@ -6,6 +6,7 @@ import { runCli, type AiProvider } from "./cli";
 import { resolveConfigDir } from "./login";
 import { contextoPagina, instrucoes, snapshot, snapshotMarketing, snapshotVendas } from "./context";
 import { blockedUntil, type Usage } from "./limits";
+import { dadosContador } from "../financeiro/ia";
 
 interface Conta { id: string; provider: AiProvider; name: string; config_dir: string; priority: number }
 interface Msg { id: number; role: string; content: string; status: string; meta: { pagina?: unknown } }
@@ -64,7 +65,9 @@ export async function runChatTurn(conversationId: string, signal: AbortSignal, l
         select session_id, last_message_id::int as last_message_id from ads.ai_sessions where conversation_id = ${conv.id} and ai_account_id = ${conta.id}`;
       const naoVistas = msgs.filter((m) => m.id !== pergunta.id && m.status === "DONE" && (m.role === "user" || m.role === "assistant") && (!sess || m.id > sess.last_message_id));
       const prompt = [
-        conv.tipo === "marketing" ? await snapshotMarketing(conv.workspace_id) : conv.tipo === "vendas" ? await snapshotVendas(pergunta.meta?.pagina) : await snapshot(conv.workspace_id),
+        conv.tipo === "marketing" ? await snapshotMarketing(conv.workspace_id) : conv.tipo === "vendas" ? await snapshotVendas(pergunta.meta?.pagina)
+          : conv.tipo === "financeiro" ? await dadosContador()
+          : await snapshot(conv.workspace_id),
         conv.tipo !== "analista" ? await contextoPagina(conv.workspace_id, pergunta.meta?.pagina) : "",
         naoVistas.length ? `<historico${sess ? "_que_voce_nao_viu" : ""}>\n${historico(naoVistas)}\n</historico${sess ? "_que_voce_nao_viu" : ""}>` : "",
         `<mensagem_do_usuario>\n${pergunta.content}\n</mensagem_do_usuario>`,

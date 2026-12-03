@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmar } from "../shell/confirmar";
-import { ArrowLeft, ArrowUp, ArrowUpRight, Handshake, History, Loader2, Megaphone, Plus, Square, Target, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, ArrowUpRight, Handshake, History, Loader2, Megaphone, Plus, Square, Target, Trash2, Wallet, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { ChatMsg, ChatState } from "@/lib/ai";
@@ -15,7 +15,7 @@ import { executarTela, lerTela, passosDaMensagem } from "./tela";
 
 interface Item { id: string; title: string; status: string; updated_at: string }
 
-type Modo = "consultor" | "marketing" | "vendas";
+type Modo = "consultor" | "marketing" | "vendas" | "financeiro";
 /** Cada modo é um consultor diferente (instruções e dados próprios no worker) com histórico separado. */
 const MODOS: Record<Modo, { rotulo: string; titulo: string; sub: string; intro: string; placeholder: string; sugestoes: { t: string; d: string }[] }> = {
   consultor: {
@@ -48,9 +48,19 @@ const MODOS: Record<Modo, { rotulo: string; titulo: string; sub: string; intro: 
       { t: "Resume esta conversa numa nota e move para a próxima etapa", d: "Nota interna + funil" },
     ],
   },
+  financeiro: {
+    rotulo: "Finanças", titulo: "Seu contador", sub: "Renda · gastos · cartões · PF e PJ", placeholder: "Pergunte sobre o seu dinheiro…",
+    intro: "Sou seu contador pessoal. Leio seus bancos e cartões (pessoa física e empresa) a cada pergunta: explico para onde foi o dinheiro, projeto o fim do mês e digo onde dá para melhorar. Não movo dinheiro nenhum.",
+    sugestoes: [
+      { t: "Como está o meu mês até agora?", d: "Ritmo dos gastos e projeção do fechamento" },
+      { t: "Quanto da minha renda já está comprometida?", d: "Fixos, assinaturas, parcelas e cartão" },
+      { t: "Quanto posso tirar da empresa por mês com segurança?", d: "Retirada da PJ sem apertar o caixa" },
+      { t: "Onde eu corto R$ 500 por mês?", d: "Cortes concretos com o valor de cada um" },
+    ],
+  },
 };
-const ICONE: Record<Modo, typeof Target> = { consultor: Target, marketing: Megaphone, vendas: Handshake };
-const lerModo = (): Modo => { try { const m = localStorage.getItem("adpilot:modo"); return m === "marketing" || m === "vendas" ? m : "consultor"; } catch { return "consultor"; } };
+const ICONE: Record<Modo, typeof Target> = { consultor: Target, marketing: Megaphone, vendas: Handshake, financeiro: Wallet };
+const lerModo = (): Modo => { try { const m = localStorage.getItem("adpilot:modo"); return m === "marketing" || m === "vendas" || m === "financeiro" ? m : "consultor"; } catch { return "consultor"; } };
 const lerSalvo = (m: Modo) => { try { return localStorage.getItem(`adpilot:${m}`); } catch { return null; } };
 const salvarConv = (m: Modo, id: string | null) => { try { if (id) localStorage.setItem(`adpilot:${m}`, id); else localStorage.removeItem(`adpilot:${m}`); } catch { /* sem storage: só não lembra a conversa */ } };
 
@@ -58,8 +68,8 @@ const saudacao = () => { const h = new Date().getHours(); return h < 12 ? "Bom d
 
 /** Consultor de tráfego pago: bolha flutuante no canto direito, com histórico próprio (conversas tipo "consultor"). */
 export function Consultor({ podeEditar, admin }: { podeEditar: boolean; admin: boolean }) {
-  // Vendas mexe no WhatsApp/CRM da plataforma: só o admin da plataforma vê
-  const modos: Modo[] = admin ? ["consultor", "marketing", "vendas"] : ["consultor", "marketing"];
+  // Vendas mexe no WhatsApp/CRM e Finanças lê os bancos do dono da plataforma: só o admin da plataforma vê
+  const modos: Modo[] = admin ? ["consultor", "marketing", "vendas", "financeiro"] : ["consultor", "marketing"];
   const [aberto, setAberto] = useState(false);
   const [modo, setModo] = useState<Modo>("consultor");
   const M = MODOS[modo];
@@ -95,7 +105,7 @@ export function Consultor({ podeEditar, admin }: { podeEditar: boolean; admin: b
   }, [modo]);
 
   // modo lembrado entre visitas (lido depois de montar: localStorage não existe no servidor)
-  useEffect(() => { const m = lerModo(); setModo(m === "vendas" && !admin ? "consultor" : m); }, [admin]);
+  useEffect(() => { const m = lerModo(); setModo((m === "vendas" || m === "financeiro") && !admin ? "consultor" : m); }, [admin]);
   const trocarModo = (m: Modo) => {
     if (m === modo || rodando) return;
     try { localStorage.setItem("adpilot:modo", m); } catch { /* só não lembra */ }

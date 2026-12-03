@@ -14,7 +14,7 @@ export async function chatState(workspaceId: string, conversationId: string, ver
   const sql = db();
   const [conversation] = await sql<ChatState["conversation"][]>`
     select id, title, status, provider_pref from ads.ai_conversations where id = ${conversationId} and workspace_id = ${workspaceId}
-      and (tipo <> 'vendas' or ${verVendas})`;
+      and (tipo not in ('vendas', 'financeiro') or ${verVendas})`; // vendas e finanças: só o admin da plataforma
   if (!conversation) return null;
   const messages = await sql<ChatMsg[]>`
     select id::int as id, role, content, status, provider, meta, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at
@@ -24,7 +24,7 @@ export async function chatState(workspaceId: string, conversationId: string, ver
   return { conversation, messages, actions };
 }
 
-export async function listaConversas(workspaceId: string, tipo: "analista" | "consultor" | "marketing" | "vendas" = "analista") {
+export async function listaConversas(workspaceId: string, tipo: "analista" | "consultor" | "marketing" | "vendas" | "financeiro" = "analista") {
   return db()<{ id: string; title: string; status: string; updated_at: Date; pendentes: number }[]>`
     select c.id, c.title, c.status, c.updated_at,
       (select count(*)::int from ads.ai_actions a where a.conversation_id = c.id and a.status = 'PENDING_APPROVAL') as pendentes

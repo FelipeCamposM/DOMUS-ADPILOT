@@ -15,11 +15,11 @@ const pagina = z.object({
   titulo: z.string().max(300).default(""),
   texto: z.string().max(20_000, "Página grande demais").default(""),
 }).optional();
-const tipo = z.enum(["analista", "consultor", "marketing", "vendas"], { message: "Tipo de conversa inválido" }).default("analista");
+const tipo = z.enum(["analista", "consultor", "marketing", "vendas", "financeiro"], { message: "Tipo de conversa inválido" }).default("analista");
 
 /** Modo Vendas mexe no CRM/WhatsApp da plataforma: só o admin da plataforma. */
 function vendasSoAdmin(ctx: Ctx, t: string) {
-  if (t === "vendas" && !isPlatformAdmin(ctx)) throw new Error("Só o administrador da plataforma usa o consultor de vendas");
+  if ((t === "vendas" || t === "financeiro") && !isPlatformAdmin(ctx)) throw new Error(`Só o administrador da plataforma usa o consultor de ${t === "vendas" ? "vendas" : "finanças"}`);
 }
 
 async function conversaDoWorkspace(ctx: Ctx, id: string) {

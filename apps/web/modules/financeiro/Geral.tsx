@@ -8,17 +8,25 @@ import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { entrar, reduzido } from "../motion/entrar";
 import { usePulso } from "../shell/usePulso";
-import { CartaoVisual } from "./Abas";
+import { CartaoVisual, type Analise } from "./Abas";
+import { Atencao, ContadorIA } from "./IaGeral";
 import { Barras, Medidor, Rosca } from "./graficos";
-import { Insights } from "./Insights";
 import { ABAS_GERAL, type AbaGeral } from "./lista-abas";
 import { Colunas, Fonte, Relogio, Valor } from "./Receitas";
 
 export interface ContaVG {
   id: string; tipo: "BANK" | "CREDIT"; pessoa: Pessoa; nome: string; detalhe: string; banco: string; cor: string | null; logo: string | null;
   saldo: number | null; limite: number | null; usado: number | null; fecha: number | null; vence: number | null; final: string | null; bandeira: string | null;
+  /** última fatura fechada do banco (centavos) e vencimento; aberta = compras do ciclo que ainda não fechou */
+  fatura: number | null; faturaVence: string | null; aberta: number | null;
 }
-export interface DadosVG { mes: string; mesHoje: string; hoje: string; g: DadosGeral; contas: ContaVG[]; ultimaSync: string | null }
+export interface DadosVG { mes: string; mesHoje: string; hoje: string; g: DadosGeral; contas: ContaVG[]; ultimaSync: string | null; analises: Analise[]; iaPronta: boolean }
+
+const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+/** Fatura a pagar: a oficial do banco enquanto não venceu; depois, o ciclo em aberto (estimativa até o banco fechar a próxima). */
+export const faturaAtual = (c: ContaVG, hoje: string) => c.fatura != null && c.faturaVence && c.faturaVence >= hoje
+  ? { valor: c.fatura, oficial: true, texto: `Fatura que vence ${dm(c.faturaVence)} (do banco)` }
+  : { valor: Math.max(0, c.aberta ?? 0), oficial: false, texto: "Fatura em aberto (estimativa: o banco ainda não fechou)" };
 
 const PALETA = ["#b46cff", "#34d399", "#38bdf8", "#f472b6", "#fbbf24", "#a3e635", "#fb7185", "#22d3ee", "#c4b5fd", "#fdba74"];
 const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
@@ -45,14 +53,13 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
   const bancos = d.contas.filter((c) => c.tipo === "BANK");
   const cartoes = d.contas.filter((c) => c.tipo === "CREDIT");
   const porPessoa = (p: Pessoa, v: (c: ContaVG) => number) => d.contas.filter((c) => c.pessoa === p).reduce((a, c) => a + v(c), 0);
-  const fatura = (id: string) => Math.max(0, mov(id).saiu);
-  const faturas = cartoes.reduce((a, c) => a + fatura(c.id), 0);
+  const faturas = cartoes.reduce((a, c) => a + faturaAtual(c, d.hoje).valor, 0);
   const saldoDe = (c: ContaVG) => (c.tipo === "BANK" ? c.saldo ?? 0 : 0);
   const dividaDe = (c: ContaVG) => g.dividas[c.id] ?? 0;
 
   const hud: Record<AbaGeral, { rot: string; valor: number; trio: [string, number][]; vs?: number }> = {
     saldos: { rot: "Dinheiro em conta agora", valor: g.saldo, trio: [["PF", porPessoa("PF", saldoDe)], ["PJ", porPessoa("PJ", saldoDe)], ["Patrimônio", g.patrimonio]] },
-    cartoes: { rot: "Devido nos cartões agora", valor: g.divida, trio: [["PF", porPessoa("PF", dividaDe)], ["PJ", porPessoa("PJ", dividaDe)], [`Faturas de ${nomeMes(d.mes)}`, faturas]] },
+    cartoes: { rot: "Dívida total nos cartões (limite usado)", valor: g.divida, trio: [["PF", porPessoa("PF", dividaDe)], ["PJ", porPessoa("PJ", dividaDe)], ["Faturas a pagar", faturas]] },
     saidas: { rot: `Saiu em ${mesTxt}`, valor: g.saiu, vs: g.media3.saiu, trio: [["PF", porPessoa("PF", (c) => mov(c.id).saiu)], ["PJ", porPessoa("PJ", (c) => mov(c.id).saiu)], ["Média 3 meses", g.media3.saiu]] },
     entradas: { rot: `Entrou em ${mesTxt}`, valor: g.entrou, vs: g.media3.entrou, trio: [["PF", porPessoa("PF", (c) => mov(c.id).entrou)], ["PJ", porPessoa("PJ", (c) => mov(c.id).entrou)], ["Média 3 meses", g.media3.entrou]] },
     analises: { rot: `Resultado de ${mesTxt}`, valor: g.entrou - g.saiu, trio: [["Entrou", g.entrou], ["Saiu", g.saiu], ["Patrimônio", g.patrimonio]] },
@@ -158,12 +165,12 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
 
         {aba === "cartoes" && <>
           <div className="fin-rec-fontes">
-            {cartoes.map((c) => <Fonte key={c.id} nome={`${c.nome} · ${c.pessoa}`} valor={dividaDe(c)} cor={cor(c.id)} total={g.divida} sub={<small>Fatura de {nomeMes(d.mes)}: {brl(fatura(c.id))}</small>} />)}
+            {cartoes.map((c) => { const f = faturaAtual(c, d.hoje); return <Fonte key={c.id} nome={`${c.nome} · ${c.pessoa}`} valor={dividaDe(c)} cor={cor(c.id)} total={g.divida} sub={<small>{f.oficial ? "Fatura" : "Fatura em aberto ~"}: {brl(f.valor)}{f.oficial ? "" : " (estimativa)"}</small>} />; })}
             {!cartoes.length && <div className="empty">Nenhum cartão de crédito conectado.</div>}
           </div>
           {cartoes.length > 0 && (
             <section className="panel fin-painel">
-              <header className="panel-head"><span className="panel-title"><CreditCard size={15} aria-hidden /> Cartões</span><span className="caption subtle">Dívida = limite usado (inclui parcelas futuras)</span></header>
+              <header className="panel-head"><span className="panel-title"><CreditCard size={15} aria-hidden /> Cartões</span><span className="caption subtle">Dívida = limite usado: inclui compras depois do fechamento e parcelas futuras. O que você paga é a fatura.</span></header>
               <div className="fin-cartoes">
                 {cartoes.map((c) => (
                   <div key={c.id} className="fin-cartao-bloco">
@@ -171,8 +178,8 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
                     <div className="fin-cartao-info">
                       {c.limite ? <Medidor fracao={(c.usado ?? 0) / c.limite} rotulo="do limite usado" sub={`${brl(c.usado ?? 0)} de ${brl(c.limite)}`} /> : null}
                       <dl>
-                        <div><dt>Dívida total</dt><dd className="tabular">{brl(dividaDe(c))}</dd></div>
-                        <div><dt>Fatura de {nomeMes(d.mes)}</dt><dd className="tabular">{brl(fatura(c.id))}</dd></div>
+                        <div><dt title={faturaAtual(c, d.hoje).texto}>{faturaAtual(c, d.hoje).oficial ? "Fatura a pagar" : "Fatura em aberto ~"}</dt><dd className="tabular fin-fatura" data-oficial={faturaAtual(c, d.hoje).oficial}>{brl(faturaAtual(c, d.hoje).valor)}<small>{faturaAtual(c, d.hoje).oficial ? `vence ${dm(c.faturaVence!)} · do banco` : "estimativa até o banco fechar"}</small></dd></div>
+                        <div><dt>Dívida total</dt><dd className="tabular">{brl(dividaDe(c))}<small>limite usado</small></dd></div>
                         <div><dt>Fecha / vence</dt><dd>{c.fecha ?? "—"} / {c.vence ?? "—"}</dd></div>
                         <div><dt>Disponível</dt><dd className="tabular">{c.limite != null ? brl(c.limite - (c.usado ?? 0)) : "—"}</dd></div>
                       </dl>
@@ -187,21 +194,17 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
         {(aba === "saidas" || aba === "entradas") && <Fluxo saida={aba === "saidas"} d={d} cor={cor} ir={(m) => router.push(url(m))} />}
 
         {aba === "analises" && <>
+          <ContadorIA mes={d.mes} atual={atual} analises={d.analises} iaPronta={d.iaPronta} />
+          <Atencao itens={g.insights} mes={mesTxt} />
           <div className="fin-rec-stats">
             <div className="fin-rec-stat"><small>Patrimônio líquido</small><b className="tabular">{brl(g.patrimonio)}</b><span>saldos − dívida dos cartões</span></div>
             <div className="fin-rec-stat"><small>Entrada média</small><b className="tabular">{brl(g.media3.entrou)}</b><span>por mês, últimos 3</span></div>
             <div className="fin-rec-stat"><small>Saída média</small><b className="tabular">{brl(g.media3.saiu)}</b><span>por mês, últimos 3</span></div>
           </div>
-          <div className="fin-grade-2">
-            <section className="panel fin-painel">
-              <header className="panel-head"><span className="panel-title">O que chama atenção</span><span className="caption subtle">Calculado das contas, sem IA</span></header>
-              <Insights itens={g.insights} />
-            </section>
-            <section className="panel fin-painel">
-              <header className="panel-head"><span className="panel-title">Últimos 12 meses</span><span className="caption subtle">Entrou × saiu · linha = resultado</span></header>
-              <Barras serie={g.serie} mesAtual={d.mes} onMes={(m) => router.push(url(m))} />
-            </section>
-          </div>
+          <section className="panel fin-painel">
+            <header className="panel-head"><span className="panel-title">Últimos 12 meses</span><span className="caption subtle">Entrou × saiu · linha = resultado · clique para abrir o mês</span></header>
+            <Barras serie={g.serie} mesAtual={d.mes} onMes={(m) => router.push(url(m))} />
+          </section>
         </>}
       </div>
     </div>

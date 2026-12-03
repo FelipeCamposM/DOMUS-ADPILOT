@@ -72,6 +72,11 @@ export async function runFinSync(p: { itemId?: string }, o: { signal: AbortSigna
             dia_vencimento = coalesce(excluded.dia_vencimento, ads.fin_contas.dia_vencimento), bandeira = excluded.bandeira, updated_at = now()
           returning pessoa, categoria_renda_id`;
         const cartao = c.type === "CREDIT";
+        if (cartao) {
+          // fatura oficial (o limite usado inclui compras depois do fechamento e parcelas futuras); sem fatura na Pluggy, fica a anterior
+          const f = await pluggy.ultimaFatura(c.id).catch(() => null);
+          if (f) await sql`update ads.fin_contas set fatura_valor = ${f.total.toFixed(2)}, fatura_vence = ${f.vence} where id = ${c.id}`;
+        }
         // incremental com 7 dias de folga (lançamentos pendentes viram confirmados); 1ª vez puxa o histórico todo
         const desde = k.ultima_sync ? new Date(k.ultima_sync.getTime() - 7 * 86400_000).toISOString().slice(0, 10) : undefined;
         const brutas = await pluggy.transacoes(c.id, desde);

@@ -231,7 +231,7 @@ export async function analisarComIA(input: unknown) {
   return run(async () => {
     const ctx = await admin();
     const f = z.object({
-      pessoa,
+      pessoa: z.enum(["PF", "PJ", "GERAL"], { message: "Escolha pessoa física, jurídica ou tudo junto" }), // GERAL = PF + PJ (Tudo junto)
       mes: z.string().regex(/^\d{4}-\d{2}-01$/, "Mês inválido"),
       pergunta: z.string().trim().max(1000, "Pergunta até 1000 caracteres").optional(),
     }).parse(input);
