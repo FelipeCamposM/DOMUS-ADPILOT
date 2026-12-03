@@ -61,7 +61,7 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
 
   const hud: Record<AbaGeral, { rot: string; valor: number; trio: [string, number][]; vs?: number }> = {
     saldos: { rot: "Dinheiro em conta agora", valor: g.saldo, trio: [["PF", porPessoa("PF", saldoDe)], ["PJ", porPessoa("PJ", saldoDe)], ["Patrimônio", g.patrimonio]] },
-    cartoes: { rot: "Dívida total nos cartões (limite usado)", valor: g.divida, trio: [["PF", porPessoa("PF", dividaDe)], ["PJ", porPessoa("PJ", dividaDe)], ["Faturas a pagar", faturas]] },
+    cartoes: { rot: "Faturas a pagar", valor: faturas, trio: [["PF", porPessoa("PF", (c) => (c.tipo === "CREDIT" ? faturaAtual(c).valor : 0))], ["PJ", porPessoa("PJ", (c) => (c.tipo === "CREDIT" ? faturaAtual(c).valor : 0))], ["Dívida total (limite usado)", g.divida]] },
     saidas: { rot: `Saiu em ${mesTxt}`, valor: g.saiu, vs: g.media3.saiu, trio: [["PF", porPessoa("PF", (c) => mov(c.id).saiu)], ["PJ", porPessoa("PJ", (c) => mov(c.id).saiu)], ["Média 3 meses", g.media3.saiu]] },
     entradas: { rot: `Entrou em ${mesTxt}`, valor: g.entrou, vs: g.media3.entrou, trio: [["PF", porPessoa("PF", (c) => mov(c.id).entrou)], ["PJ", porPessoa("PJ", (c) => mov(c.id).entrou)], ["Média 3 meses", g.media3.entrou]] },
     analises: { rot: `Resultado de ${mesTxt}`, valor: g.entrou - g.saiu, trio: [["Entrou", g.entrou], ["Saiu", g.saiu], ["Patrimônio", g.patrimonio]] },
@@ -167,7 +167,7 @@ export function Geral({ d, abaInicial }: { d: DadosVG; abaInicial: AbaGeral }) {
 
         {aba === "cartoes" && <>
           <div className="fin-rec-fontes">
-            {cartoes.map((c) => { const f = faturaAtual(c); return <Fonte key={c.id} nome={`${c.nome} · ${c.pessoa}`} valor={dividaDe(c)} cor={cor(c.id)} total={g.divida} sub={<small>{f.oficial ? "Fatura" : "Fatura em aberto ~"}: {brl(f.valor)}{f.oficial ? "" : " (estimativa)"}</small>} />; })}
+            {cartoes.map((c) => { const f = faturaAtual(c); return <Fonte key={c.id} nome={`${c.nome} · ${c.pessoa}`} valor={f.valor} cor={cor(c.id)} total={faturas} sub={<small>{f.oficial ? `Fatura do banco, vence ${dm(f.vence!)}` : "Fatura em aberto (estimativa)"} · dívida total {brl(dividaDe(c))}</small>} />; })}
             {!cartoes.length && <div className="empty">Nenhum cartão de crédito conectado.</div>}
           </div>
           {cartoes.length > 0 && (
