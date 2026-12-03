@@ -112,3 +112,33 @@ export async function contextoAnalise(sql: Sql, pessoa: Pessoa, mes: string, hoj
   };
   return { ctx, txs, assinaturas: ass, contas: cts, categorias: cats, parcelados: ps };
 }
+
+/** Fatura de cada cartão (centavos). `oficial`: a fechada pelo banco (Pluggy /bills) e ainda não vencida.
+ *  Senão, estimativa do ciclo em aberto = compras − estornos desde a última fatura fechada + as parcelas que caem nela
+ *  (a Pluggy só lista a parcela do mês quando a fatura fecha). */
+export interface FaturaCartao { valor: number; oficial: boolean; vence: string | null; compras: number; parcelas: number }
+export async function faturasCartoes(sql: Sql, hoje: string): Promise<Record<string, FaturaCartao>> {
+  const rs = await sql<{ id: string; fatura: string | null; vence: string | null; aberta: string | null; parcelas: string | null }[]>`
+    with ult as (
+      select distinct on (conta_id) conta_id, data, fatura_id from ads.fin_transacoes where fatura_id is not null order by conta_id, data desc
+    ), ab as (
+      select t.conta_id, sum(case when t.tipo = 'debito' then t.valor else -t.valor end) as v
+      from ads.fin_transacoes t left join ult on ult.conta_id = t.conta_id
+      where t.fatura_id is null and t.natureza in ('gasto', 'estorno') and t.data > coalesce(ult.data, '1900-01-01') group by t.conta_id
+    ), pc as (
+      select distinct on (conta_id, padrao, compra_em, total_parcelas) conta_id, parcela, total_parcelas, valor, fatura_id
+      from ads.fin_transacoes where total_parcelas > 1 and natureza = 'gasto'
+      order by conta_id, padrao, compra_em, total_parcelas, parcela desc
+    ), pa as (
+      -- última parcela vista na última fatura fechada e ainda faltam parcelas: a próxima cai no ciclo aberto
+      select pc.conta_id, sum(pc.valor) as v from pc join ult on ult.conta_id = pc.conta_id and ult.fatura_id = pc.fatura_id
+      where pc.parcela < pc.total_parcelas group by pc.conta_id
+    )
+    select c.id, c.fatura_valor as fatura, c.fatura_vence::text as vence, ab.v as aberta, pa.v as parcelas
+    from ads.fin_contas c left join ab on ab.conta_id = c.id left join pa on pa.conta_id = c.id where c.tipo = 'CREDIT'`;
+  return Object.fromEntries(rs.map((r) => {
+    const compras = cents(r.aberta) ?? 0, parcelas = cents(r.parcelas) ?? 0;
+    const oficial = r.fatura != null && r.vence != null && r.vence >= hoje;
+    return [r.id, { valor: oficial ? cents(r.fatura)! : Math.max(0, compras + parcelas), oficial, vence: oficial ? r.vence : null, compras, parcelas }];
+  }));
+}

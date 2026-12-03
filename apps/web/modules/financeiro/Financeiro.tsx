@@ -1,6 +1,6 @@
 "use client";
 
-import type { Assinatura, Categoria, Conexao, Conta, Etiqueta } from "@domus-ads/core/financeiro-db";
+import type { Assinatura, Categoria, Conexao, Conta, Etiqueta, FaturaCartao } from "@domus-ads/core/financeiro-db";
 import { brl, nomeMes, somarMeses, type Insight, type Parcelado, type Pessoa, type Resumo } from "@domus-ads/core/financeiro";
 import { gsap } from "gsap";
 import { ArrowDownRight, ArrowUpRight, Briefcase, ChevronLeft, ChevronRight, RefreshCw, Settings2, User, Wallet } from "lucide-react";
@@ -25,6 +25,8 @@ export interface DadosFin {
   insights: Insight[]; futuro: { mes: string; valor: number }[];
   txs: TxFin[]; contas: Conta[]; categorias: Categoria[]; etiquetas: Etiqueta[]; assinaturas: Assinatura[]; parcelados: Parcelado[];
   conexoes: Conexao[]; analises: Analise[]; sincronizando: boolean; iaPronta: boolean;
+  /** fatura a pagar de cada cartão (oficial do banco ou estimativa do ciclo aberto) */
+  faturas: Record<string, FaturaCartao>;
 }
 
 

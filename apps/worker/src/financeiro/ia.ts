@@ -1,5 +1,5 @@
 import { db } from "@domus-ads/core";
-import { contextoAnalise } from "@domus-ads/core/financeiro-db";
+import { contextoAnalise, faturasCartoes } from "@domus-ads/core/financeiro-db";
 import { analisar, brl, dadosParaIA, FIN_SISTEMA, type Pessoa } from "@domus-ads/core/financeiro";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -9,14 +9,21 @@ import { perguntarIA } from "../ai/ask";
 type Sql = ReturnType<typeof db>;
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
-/** Cartões com a fatura separada da dívida: a IA não pode confundir limite usado com valor a pagar. */
-async function cartoesTexto(sql: Sql): Promise<string> {
-  const cs = await sql<{ nome: string; pessoa: string; limite: string | null; usado: string | null; fatura: string | null; vence: string | null }[]>`
-    select coalesce(apelido, nome) as nome, pessoa, limite, limite_usado as usado, fatura_valor as fatura, fatura_vence::text as vence
-    from ads.fin_contas where tipo = 'CREDIT' and not oculta and coalesce(limite, 0) > 0`;
+/** Cartões com a fatura separada da dívida: a IA não pode confundir limite usado com valor a pagar. Mesmo cálculo da tela. */
+async function cartoesTexto(sql: Sql, hoje: string): Promise<string> {
+  const [cs, fat] = await Promise.all([
+    sql<{ id: string; nome: string; pessoa: string; limite: string | null; usado: string | null }[]>`
+      select id, coalesce(apelido, nome) as nome, pessoa, limite, limite_usado as usado from ads.fin_contas where tipo = 'CREDIT' and not oculta and coalesce(limite, 0) > 0`,
+    faturasCartoes(sql, hoje),
+  ]);
   const r = (v: string | null) => (v == null ? "?" : brl(Math.round(Number(v) * 100)));
   return `Cartões (limite usado = dívida total, inclui compras depois do fechamento e parcelas futuras; NÃO é a fatura): ${
-    cs.map((c) => `${c.nome.trim()} (${c.pessoa}): última fatura fechada ${r(c.fatura)}${c.vence ? ` vence ${c.vence.split("-").reverse().join("/")}` : ""}; limite usado ${r(c.usado)} de ${r(c.limite)}`).join("; ") || "nenhum"}`;
+    cs.map((c) => {
+      const f = fat[c.id];
+      const fatura = !f ? "fatura ?" : f.oficial ? `fatura a pagar ${brl(f.valor)} (do banco, vence ${f.vence!.split("-").reverse().join("/")})`
+        : `fatura em aberto ~${brl(f.valor)} (estimativa: ${brl(f.compras)} compras + ${brl(f.parcelas)} parcelas; o banco ainda não fechou)`;
+      return `${c.nome.trim()} (${c.pessoa}): ${fatura}; limite usado ${r(c.usado)} de ${r(c.limite)}`;
+    }).join("; ") || "nenhum"}`;
 }
 
 /** PF + PJ do mês, sem nome de banco nem número de conta: base da análise "Tudo junto" e do consultor Finanças. */
@@ -26,7 +33,7 @@ export async function dadosFinanceirosGeral(mes: string, hoje = hojeSP()): Promi
     const { ctx } = await contextoAnalise(sql, p, mes, hoje);
     return `## ${p === "PF" ? "Pessoa física (o usuário)" : "Empresa do usuário (PJ, MEI)"}\n${dadosParaIA(ctx, analisar(ctx))}`;
   }));
-  return [...partes, `## Cartões\n${await cartoesTexto(sql)}`].join("\n\n");
+  return [...partes, `## Cartões\n${await cartoesTexto(sql, hoje)}`].join("\n\n");
 }
 
 /** Financeiro → Análises → "Analisar com IA": manda o resumo do mês (sem banco nem número de conta) e grava a resposta. */

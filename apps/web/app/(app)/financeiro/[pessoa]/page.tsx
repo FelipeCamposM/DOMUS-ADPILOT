@@ -1,5 +1,5 @@
 import { db } from "@domus-ads/core";
-import { conexoes, contextoAnalise, etiquetas } from "@domus-ads/core/financeiro-db";
+import { conexoes, contextoAnalise, etiquetas, faturasCartoes } from "@domus-ads/core/financeiro-db";
 import { analisar, comprometidoFuturo, resumo, serie, somarMeses, type Pessoa } from "@domus-ads/core/financeiro";
 import { notFound } from "next/navigation";
 import type { Analise } from "@/modules/financeiro/Abas";
@@ -20,13 +20,14 @@ export default async function FinanceiroPessoa({ params, searchParams }: { param
   const mesHoje = `${hoje.slice(0, 7)}-01`;
   const mes = /^\d{4}-\d{2}$/.test(sp.mes ?? "") && sp.mes! >= "2000-01" && `${sp.mes}-01` <= somarMeses(mesHoje, 1) ? `${sp.mes}-01` : mesHoje;
   const sql = db();
-  const [base, etqs, cons, analises, sync, ia] = await Promise.all([
+  const [base, etqs, cons, analises, sync, ia, faturas] = await Promise.all([
     contextoAnalise(sql, pessoa, mes, hoje),
     etiquetas(sql),
     conexoes(sql),
     sql<Analise[]>`select id, mes::text, pergunta, resposta, status, erro, created_at::text from ads.fin_analises where pessoa = ${pessoa} order by created_at desc limit 10`,
     sql`select 1 from ads.jobs where type = 'FIN_SYNC' and status in ('PENDING', 'RUNNING') limit 1`,
     sql`select 1 from ads.ai_accounts where status = 'ACTIVE' limit 1`,
+    faturasCartoes(sql, hoje),
   ]);
   const { ctx, txs } = base;
   const s = serie(txs, mes, 12);
@@ -41,7 +42,7 @@ export default async function FinanceiroPessoa({ params, searchParams }: { param
       serie: s, insights: analisar(ctx), futuro: comprometidoFuturo(base.parcelados, mes),
       txs: txs.filter((t) => t.competencia === mes),
       contas: base.contas, categorias: base.categorias, etiquetas: etqs, assinaturas: base.assinaturas, parcelados: base.parcelados,
-      conexoes: cons, analises, sincronizando: sync.length > 0, iaPronta: ia.length > 0,
+      conexoes: cons, analises, sincronizando: sync.length > 0, iaPronta: ia.length > 0, faturas,
     }} />
   );
 }

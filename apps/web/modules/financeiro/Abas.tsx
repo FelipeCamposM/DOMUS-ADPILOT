@@ -40,24 +40,24 @@ export function CartaoVisual({ nome, banco, cor, final, bandeira, children }: { 
 export function Cartoes({ d }: { d: DadosFin }) {
   const cartoes = d.contas.filter((c) => c.tipo === "CREDIT" && !c.oculta);
   const contas = d.contas.filter((c) => c.tipo === "BANK" && !c.oculta);
-  const fatura = (id: string) => d.txs.filter((t) => t.contaId === id && t.competencia === d.mes).reduce((a, t) => a + (t.natureza === "gasto" ? t.valor : t.natureza === "estorno" ? -t.valor : 0), 0);
   const saldoTotal = contas.reduce((a, c) => a + (c.saldo ?? 0), 0);
   return (
     <>
       {cartoes.length > 0 && (
         <section className="panel fin-painel">
           <header className="panel-head"><span className="panel-title"><CreditCard size={15} aria-hidden /> Cartões de crédito</span>
-            <span className="caption subtle">Fatura de {nomeMes(d.mes)} e limite</span></header>
+            <span className="caption subtle">Fatura a pagar e limite (limite usado inclui parcelas futuras)</span></header>
           <div className="fin-cartoes">
             {cartoes.map((c) => {
-              const f = fatura(c.id);
+              const f = d.faturas[c.id] ?? { valor: 0, oficial: false, vence: null, compras: 0, parcelas: 0 };
               return (
                 <div key={c.id} className="fin-cartao-bloco">
                   <CartaoVisual nome={c.apelido || c.nome} banco={c.banco ?? ""} cor={c.banco_cor ?? "#7420e0"} final={c.numero?.slice(-4) ?? null} bandeira={c.bandeira} />
                   <div className="fin-cartao-info">
                     {c.limite ? <Medidor fracao={(c.limite_usado ?? 0) / c.limite} rotulo="do limite usado" sub={`${brl(c.limite_usado ?? 0)} de ${brl(c.limite)}`} /> : null}
                     <dl>
-                      <div><dt>Fatura do mês</dt><dd className="tabular">{brl(f)}</dd></div>
+                      <div><dt title={f.oficial ? "Fatura fechada pelo banco" : `Estimativa: ${brl(f.compras)} em compras + ${brl(f.parcelas)} em parcelas. O valor exato chega quando o banco fechar a fatura.`}>{f.oficial ? "Fatura a pagar" : "Fatura em aberto ~"}</dt>
+                        <dd className="tabular fin-fatura" data-oficial={f.oficial}>{brl(f.valor)}<small>{f.oficial ? `vence ${f.vence!.slice(8, 10)}/${f.vence!.slice(5, 7)} · do banco` : "estimativa até o banco fechar"}</small></dd></div>
                       <div><dt>Fecha dia</dt><dd>{c.dia_fechamento ?? "—"}</dd></div>
                       <div><dt>Vence dia</dt><dd>{c.dia_vencimento ?? "—"}</dd></div>
                       <div><dt>Disponível</dt><dd className="tabular">{c.limite != null ? brl(c.limite - (c.limite_usado ?? 0)) : "—"}</dd></div>
