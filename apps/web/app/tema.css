@@ -240,6 +240,34 @@ body { background: #030205; }
 .ai-grid > aside { background: linear-gradient(180deg, #0d0b13, #08070c); border-right: 1px solid #ffffff0d; }
 .conv-item { border-radius: 14px; }
 .conv-item[data-active="true"] { background: rgb(var(--c-brand) / 0.12); box-shadow: inset 2px 0 0 var(--p-400); }
+.conv-item { transition: background 0.25s var(--ease-out), transform 0.25s var(--ease-out); }
+.conv-item:hover { transform: translateX(2px); }
+
+/* área do chat: rola sozinha, sem o fundo pesado do .content (background-attachment local redesenhava a cada rolagem) */
+.ai-main { min-width: 0; height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.ia-col { display: flex; flex-direction: column; min-height: 100%; width: 100%; max-width: 920px; margin: 0 auto; padding: 20px clamp(16px, 2vw, 32px) 0; }
+.ia-cab { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 0 -8px 10px; padding: 12px 8px 14px;
+  background: linear-gradient(rgb(var(--c-bg-main)) 70%, transparent); }
+.ia-cab-marca { position: relative; width: 38px; height: 38px; flex: none; border-radius: 13px; background: url(/domus-logo.png) center / 22px no-repeat, linear-gradient(135deg, var(--p-500), var(--p-600) 45%, var(--p-800));
+  box-shadow: inset 0 1px #ffffff59, 0 0 0 1px #e4c4ff4d, 0 10px 24px -10px rgb(var(--c-brand) / 0.85); }
+.ia-cab-marca[data-busy="true"]::after { content: ""; position: absolute; inset: -4px; border-radius: 16px; border: 2px solid rgb(var(--c-brand) / 0.8); animation: anel 1.4s var(--ease-out) infinite; }
+.ia-titulo { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(90deg, #fff, var(--p-300)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ia-cab-sub { font-size: 12px; color: rgb(var(--c-text-tertiary)); margin-top: 3px; }
+.ai-grid .term .term-ai > div { transition: border-color 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out); }
+.ai-grid .term .term-ai > div:hover { border-color: #ffffff1f; }
+.ai-grid .term .term-msg:has(.caret) .term-ai > div { box-shadow: inset 2px 0 0 rgb(var(--c-brand)), 0 0 40px -18px rgb(var(--c-brand)); }
+.ia-fila { padding-left: 40px; }
+.ia-rodape { position: sticky; bottom: 0; z-index: 2; padding: 18px 0 20px; background: linear-gradient(transparent, rgb(var(--c-bg-main)) 40%); }
+.ia-rodape .composer { box-shadow: inset 0 1px #ffffff0a, 0 18px 40px -20px #000; }
+.ia-enviar { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 999px; cursor: pointer; background: #fff; color: var(--p-700);
+  box-shadow: 0 8px 18px -8px #000; transition: transform 0.25s var(--ease-spring), opacity 0.2s, background 0.2s; }
+.ia-enviar svg { width: 17px; height: 17px; stroke-width: 2.4; }
+.ia-enviar:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); box-shadow: 0 10px 24px -8px rgb(var(--c-brand)); }
+.ia-enviar:active:not(:disabled) { transform: scale(0.94); }
+.ia-enviar:disabled { opacity: 0.35; cursor: default; }
+.ia-enviar[data-stop] { background: #ffffff1f; color: #fff; }
+.ia-enviar[data-stop] svg { width: 13px; height: 13px; }
+@media (prefers-reduced-motion: reduce) { .ia-cab-marca::after { animation: none; } .conv-item:hover { transform: none; } }
 
 /* ── Consultor (bolha + painel) ────────────────────────────────────────── */
 .cx-fab { background: linear-gradient(135deg, var(--p-500), var(--p-600) 45%, var(--p-800)); box-shadow: inset 0 1px #ffffff59, 0 0 0 1px #e4c4ff66, 0 16px 36px -10px rgb(var(--c-brand) / 0.85); }

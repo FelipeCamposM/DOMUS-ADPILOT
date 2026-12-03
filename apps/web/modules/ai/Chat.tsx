@@ -4,7 +4,7 @@ import { gsap } from "gsap";
 import { ArrowUp, Check, Loader2, MousePointerClick, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatAction, ChatMsg, ChatState } from "@/lib/ai";
@@ -32,7 +32,8 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
   const [enviando, start] = useTransition();
   const fim = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLDivElement>(null);
-  const vistos = useRef(new Set<number>(inicial?.messages.map((m) => m.id) ?? []));
+  const vistos = useRef(new Set<number>());
+  const ultimo = useRef("");
   const rodando = st?.conversation.status === "RUNNING" || st?.messages.some((m) => m.status === "STREAMING");
 
   useEffect(() => setSt(inicial), [inicial]);
@@ -51,17 +52,24 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
     return () => { vivo = false; clearInterval(t); };
   }, [st?.conversation.id, rodando, router]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Mensagens novas entram com GSAP; rolagem acompanha se o usuário está perto do fim.
+  // Mensagens novas entram com GSAP. A rolagem só mexe quando o conteúdo cresceu e o usuário está perto do fim:
+  // antes rolava (smooth) a cada consulta de 700 ms e brigava com quem rolava para cima.
   useLayoutEffect(() => {
     const el = lista.current;
     if (!el) return;
     const novos = Array.from(el.querySelectorAll<HTMLElement>("[data-msg]")).filter((n) => !vistos.current.has(Number(n.dataset.msg)));
+    const primeira = vistos.current.size === 0;
     novos.forEach((n) => vistos.current.add(Number(n.dataset.msg)));
     if (novos.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.fromTo(novos, { opacity: 0, y: 12, filter: "blur(4px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.55, ease: "expo.out", stagger: 0.05, clearProps: "filter,transform" });
+      gsap.fromTo(novos.slice(-12), { opacity: 0, y: 16, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "expo.out", stagger: primeira ? 0.06 : 0.05, clearProps: "filter,transform" });
     }
-    const box = el.closest(".content");
-    if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 240) fim.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const box = el.closest<HTMLElement>(".ai-main");
+    const last = st?.messages.at(-1);
+    const marca = `${st?.messages.length}:${last?.content.length}:${last?.status}`;
+    if (!box || marca === ultimo.current) return;
+    ultimo.current = marca;
+    if (primeira) box.scrollTop = box.scrollHeight;
+    else if (box.scrollHeight - box.scrollTop - box.clientHeight < 280) box.scrollTo({ top: box.scrollHeight, behavior: novos.length ? "smooth" : "auto" });
   }, [st]);
 
   const enviar = () => {
@@ -92,19 +100,25 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
   const semConta = provedores.claude + provedores.codex === 0;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%", width: "100%", padding: "24px clamp(16px, 1.6vw, 28px) 0" }}>
+    <div className="ia-col">
       {!st ? <Vazio onPick={setTxt} /> : (
         <div className="term" ref={lista} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-          <h1 className="ia-titulo" data-enter>{st.conversation.title}</h1>
+          <header className="ia-cab" data-enter>
+            <span className="ia-cab-marca" data-busy={!!rodando} aria-hidden />
+            <div style={{ minWidth: 0 }}>
+              <h1 className="ia-titulo">{st.conversation.title}</h1>
+              <div className="ia-cab-sub">{rodando ? "Respondendo…" : `${st.messages.length} mensagens`}</div>
+            </div>
+          </header>
           {st.messages.map((m) => <Mensagem key={m.id} m={m} acoes={st.actions.filter((a) => a.message_id === m.id)} podeEditar={podeEditar} onDecidiu={() => router.refresh()} />)}
           {rodando && !st.messages.some((m) => m.status === "STREAMING") && (
-            <div className="term-msg term-sys" style={{ gap: 10 }}><span className="spinner-dots"><i /><i /><i /></span> Na fila do worker…</div>
+            <div className="term-msg term-sys ia-fila" style={{ gap: 10 }}><span className="spinner-dots"><i /><i /><i /></span> Na fila do worker…</div>
           )}
           <div ref={fim} style={{ height: 8 }} />
         </div>
       )}
 
-      <div style={{ position: "sticky", bottom: 0, paddingBlock: "16px 20px", background: "linear-gradient(transparent, rgb(var(--c-bg-main)) 30%)" }}>
+      <div className="ia-rodape">
         {semConta && <p className="small" style={{ color: "rgb(var(--c-warning))", marginBottom: 8 }}>Nenhuma conta de IA conectada ainda. <Link href="/settings#ia" style={{ textDecoration: "underline" }}>Conectar ou importar em Configurações → Contas de IA</Link></p>}
         <div className="composer">
           <textarea
@@ -124,9 +138,9 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
             </div>
             <span style={{ flex: 1 }} />
             {rodando ? (
-              <button className="btn btn-secondary btn-xs" onClick={cancelar} title="Parar a resposta"><Square aria-hidden /> Parar</button>
+              <button className="ia-enviar" data-stop onClick={cancelar} title="Parar a resposta" aria-label="Parar"><Square aria-hidden fill="currentColor" /></button>
             ) : (
-              <button className="btn btn-primary btn-xs" onClick={enviar} disabled={!txt.trim() || enviando || !podeEditar} aria-label="Enviar" style={{ width: 34, padding: 0 }}>
+              <button className="ia-enviar" onClick={enviar} disabled={!txt.trim() || enviando || !podeEditar} aria-label="Enviar">
                 {enviando ? <Loader2 className="animate-spin" aria-hidden /> : <ArrowUp aria-hidden />}
               </button>
             )}
@@ -137,7 +151,10 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
   );
 }
 
-export function Mensagem({ m, acoes, podeEditar, onDecidiu, semMeta, nota }: { m: ChatMsg; acoes: ChatAction[]; podeEditar: boolean; onDecidiu: () => void; semMeta?: boolean; nota?: string }) {
+export const Mensagem = memo(MensagemBase, (a, b) => a.m.content === b.m.content && a.m.status === b.m.status && a.podeEditar === b.podeEditar && a.nota === b.nota
+  && a.acoes.length === b.acoes.length && a.acoes.every((x, i) => x.status === b.acoes[i]!.status && x.error === b.acoes[i]!.error));
+
+function MensagemBase({ m, acoes, podeEditar, onDecidiu, semMeta, nota }: { m: ChatMsg; acoes: ChatAction[]; podeEditar: boolean; onDecidiu: () => void; semMeta?: boolean; nota?: string }) {
   if (m.role === "user") return <div className="term-msg" data-msg={m.id}><div className="term-user">{m.content}</div></div>;
   if (m.role === "system") return <div className="term-msg term-sys" data-msg={m.id}>{m.content}</div>;
   const meta = m.meta as { account?: string; model?: string; outputTokens?: number; costUsd?: number | null; durationMs?: number; error?: string; switches?: string[] };
