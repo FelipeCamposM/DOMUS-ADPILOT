@@ -118,7 +118,7 @@ export function Chat({ inicial, podeEditar, sugestao, provedores }: {
         </div>
       )}
 
-      <div className="ia-rodape">
+      <div className="ia-base">
         {semConta && <p className="small" style={{ color: "rgb(var(--c-warning))", marginBottom: 8 }}>Nenhuma conta de IA conectada ainda. <Link href="/settings#ia" style={{ textDecoration: "underline" }}>Conectar ou importar em Configurações → Contas de IA</Link></p>}
         <div className="composer">
           <textarea
